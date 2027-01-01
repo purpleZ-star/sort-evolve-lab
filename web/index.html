@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f6fa">
+  <title>EvoSort · 排序网络进化实验室</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="engine.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <div class="brand">
+        <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+          <rect width="36" height="36" rx="10" fill="#5647eb"/>
+          <path d="M7 11h5c6 0 6 14 12 14h5M7 25h5c6 0 6-14 12-14h5" stroke="#fff" stroke-width="2.7" fill="none"/>
+          <g fill="#fff"><circle cx="8" cy="11" r="2.6"/><circle cx="28" cy="11" r="2.6"/><circle cx="8" cy="25" r="2.6"/><circle cx="28" cy="25" r="2.6"/></g>
+        </svg>
+        EvoSort
+      </div>
+      <nav>
+        <button id="about" class="plain"><i data-icon="book"></i>实验原理</button>
+        <button id="export" class="outline"><i data-icon="download"></i>导出代码</button>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="heading">
+      <h1>排序网络进化实验室</h1>
+      <p>让程序自己改写排序步骤。在保证每次都排对的前提下，能少做多少次比较？</p>
+    </div>
+    <div class="workspace">
+      <section class="stage card" aria-label="排序轨迹">
+        <div class="toolbar">
+          <div class="tabs" aria-label="选择排序方案" role="group">
+            <button id="optimized" aria-pressed="true">进化方案</button>
+            <button id="original" aria-pressed="false">冒泡基线</button>
+          </div>
+          <button id="shuffle" class="plain"><i data-icon="shuffle"></i>打乱输入</button>
+        </div>
+        <div class="track">
+          <div class="legend"><span>输入</span><span>同一种颜色代表同一个数</span><span>输出</span></div>
+          <svg id="diagram" role="img" aria-label="排序轨迹"></svg>
+        </div>
+        <div class="transport">
+          <button id="play" class="round" title="播放排序" aria-label="播放排序"></button>
+          <button id="back" class="plain" title="上一步" aria-label="上一步"><i data-icon="back"></i></button>
+          <button id="next" class="plain" title="下一步" aria-label="下一步"><i data-icon="next"></i></button>
+          <input id="scrub" type="range" min="0" aria-label="已执行的比较次数">
+          <span id="counter"></span>
+          <button id="speed" class="plain" aria-label="调整播放速度">1×</button>
+        </div>
+        <div class="caption" id="caption"></div>
+      </section>
+      <aside class="card panel">
+        <div class="row title-line">
+          <h2>实验结果</h2>
+          <span id="status" role="status"></span>
+        </div>
+        <div class="score">
+          <span class="key">比较次数</span>
+          <div class="numbers"><span id="before"></span><i data-icon="arrow"></i><strong id="after"></strong><span id="gain"></span></div>
+        </div>
+        <div class="row metric"><span>并行层数</span><b id="layers"></b></div>
+        <div class="row metric">
+          <button id="verify" class="plain" title="查看穷举验证并尝试删除一步">穷举验证<i data-icon="help"></i></button>
+          <b id="passed"></b>
+        </div>
+        <div class="controls">
+          <div class="row">
+            <span id="scaleLabel">输入个数</span>
+            <div id="size" class="tabs" role="group" aria-labelledby="scaleLabel"></div>
+          </div>
+          <div class="row">
+            <label for="seed">随机种子</label>
+            <div class="seed-box">
+              <input id="seed" inputmode="numeric" type="number" required min="0" max="999999" value="4">
+              <button id="dice" class="plain" title="随机更换种子" aria-label="随机更换种子"><i data-icon="dice"></i></button>
+            </div>
+          </div>
+        </div>
+        <button id="run" class="primary"></button>
+      </aside>
+    </div>
+    <section class="card progress">
+      <div class="row title-line">
+        <h2>进化曲线</h2>
+        <div class="meta"><span id="generations"></span><span id="checked"></span></div>
+      </div>
+      <div class="chart-key"><span></span>最少比较次数</div>
+      <div class="plot">
+        <svg id="chart" role="img" aria-label="每一代最优方案的比较次数"></svg>
+        <output id="tip" hidden></output>
+      </div>
+      <div class="row summary">
+        <span id="finding"></span>
+        <button id="challenge" class="plain">删掉一次比较试试<i data-icon="arrow"></i></button>
+      </div>
+    </section>
+    <footer>受 <a href="https://arxiv.org/abs/2506.13131" target="_blank" rel="noreferrer">AlphaEvolve</a> 启发 · 在浏览器本地运行 · 无需大模型</footer>
+    <noscript>请启用 JavaScript 运行实验。</noscript>
+  </main>
+  <dialog id="guide">
+    <div class="row"><h2>实验原理</h2><button class="plain close" aria-label="关闭"><i data-icon="close"></i></button></div>
+    <p>把排序想象成一张固定的操作清单。每步只检查两个位置，把小的数放在前面。即使换一组输入，比较的位置和顺序也不会变。这就是排序网络。</p>
+    <h3>怎样找到更短的清单？</h3>
+    <ol>
+      <li><b>提出方案。</b>从固定轮数的冒泡排序开始，每代产生 48 个变体，尝试增删、移动或替换比较步骤。</li>
+      <li><b>验证结果。</b>检查所有由 0 和 1 组成的输入，删掉始终不会交换的步骤。点「穷举验证」可以亲手破坏一个方案，观察反例。</li>
+      <li><b>保留改进。</b>先比较出错次数，再看比较次数，最后看并行层数。不共用位置且没有先后依赖的比较可以同时做，算作一层。</li>
+    </ol>
+    <p>搜索共运行 120 代。随机种子决定尝试的顺序，相同设置可以复现实验。默认种子 4 是为演示挑选的成功案例。比较次数减少的比例不能直接当作运行时间的降幅。</p>
+    <h3>与前沿研究的关系</h3>
+    <p><a href="https://arxiv.org/abs/2506.13131" target="_blank" rel="noreferrer">AlphaEvolve</a> 用大语言模型修改代码，再让程序打分。本实验保留了迭代和验证环节，用本地随机变异生成候选方案。<a href="https://arxiv.org/abs/2608.16884" target="_blank" rel="noreferrer">2026 年的研究</a>将类似方法用于改进矩阵乘法的理论上界。</p>
+  </dialog>
+  <dialog id="proof">
+    <div class="row"><h2>穷举验证</h2><button class="plain close" aria-label="关闭"><i data-icon="close"></i></button></div>
+    <p id="proofInfo"></p>
+    <p>为什么只测 0 和 1？如果某个输出里大数排在小数前面，在两者之间划一条线，大的记为 1，小的记为 0。先做这个转换再运行同一张比较清单，仍会得到 1 在 0 前面的反例。这就是零一原理。</p>
+    <h3>删掉一次比较会怎样？</h3>
+    <label for="drop">从进化方案中移除</label>
+    <select id="drop"></select>
+    <div class="example" id="example" aria-live="polite"></div>
+    <p>这里只对副本做实验，原方案保持不变。</p>
+  </dialog>
+  <dialog id="code">
+    <div class="row"><h2>导出 JavaScript</h2><button class="plain close" aria-label="关闭"><i data-icon="close"></i></button></div>
+    <p id="exportInfo"></p>
+    <pre id="source"></pre>
+    <button class="primary" id="save"><i data-icon="download"></i>下载 .js 文件</button>
+  </dialog>
+</body>
+</html>

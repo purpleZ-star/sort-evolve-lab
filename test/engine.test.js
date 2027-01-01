@@ -98,3 +98,18 @@ test('trace keeps the input, supports repeated and negative values and records s
   assert.deepEqual(steps[0], { i:0, j:1, left:4, right:-1, swapped:true, output:[-1,4,4,0] });
   assert.equal(steps[1].swapped, false);
 });
+
+test('reject inappropriate dimensions, seeds or generation budgets', () => {
+  for (const n of [3, 9, 4.5]) assert.throws(() => search(n), RangeError);
+  for (const seed of [-1, 1.2, NaN]) assert.throws(() => search(8, seed), RangeError);
+  for (const t of [Infinity, -1, 1.5]) assert.throws(() => search(8, 4, t), RangeError);
+  assert.deepEqual(search(8, 0, 0).run().pairs, baseline(8));
+});
+
+test('removing the first comparison of the demo introduces twelve binary failures', () => {
+  const { pairs } = search().run();
+  const cut = pairs.slice(1);
+  const { failures, example } = verifier(8)(cut);
+  assert.equal(failures, 12);
+  assert.ok(!sorted(execute(example, cut)));
+});

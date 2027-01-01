@@ -81,13 +81,18 @@ const EvoSort = (() => {
       const op = pick(10);
       if (!net.length || op < 4) net.splice(pick(net.length + 1), 0, pair);
       else if (op < 7) net[pos] = pair;
-      else if (op < 9) net.splice(pick(net.length), 0, net.splice(pos, 1)[0]);
-      else net.splice(pos, 1);
+      else if (op < 9) {
+        const target = pick(net.length);
+        const [moved] = net.splice(pos, 1);
+        net.splice(target, 0, moved);
+      } else net.splice(pos, 1);
     }
     return net;
   }
 
-  function search(n = 8, seed = 42, budget = 120) {
+  function search(n = 8, seed = 4, budget = 120) {
+    if (!Number.isSafeInteger(budget) || budget < 0) throw new RangeError('Invalid budget');
+    if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('Invalid seed');
     const evaluate = verifier(n), pick = randomIndex(seed);
     const initial = evaluate(baseline(n));
     const rank = (a, b) => a.failures - b.failures ||
