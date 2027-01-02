@@ -42,8 +42,12 @@
           <button id="shuffle" class="plain"><i data-icon="shuffle"></i>打乱输入</button>
         </div>
         <div class="track">
-          <div class="legend"><span>输入</span><span>同一种颜色代表同一个数</span><span>输出</span></div>
-          <svg id="diagram" role="img" aria-label="排序轨迹"></svg>
+          <div class="legend"><span>输入</span><span>点击数字，追踪它的路径</span><span>输出</span></div>
+          <div class="network">
+            <div class="ports" id="inputs" role="group" aria-label="输入"></div>
+            <svg id="diagram" role="img" aria-label="排序轨迹"></svg>
+            <div class="ports" id="outputs" role="group" aria-label="输出"></div>
+          </div>
         </div>
         <div class="transport">
           <button id="play" class="round" title="播放排序" aria-label="播放排序"></button>

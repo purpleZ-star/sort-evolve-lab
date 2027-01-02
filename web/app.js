@@ -23,7 +23,7 @@ document.querySelectorAll('[data-icon]').forEach(el => {
   el.outerHTML = icon(el.dataset.icon, el.dataset.icon === 'help' ? 15 : 17);
 });
 
-const colors = ['#60e7c2', '#6cceff', '#8f9fff', '#c199ff', '#ff99c2', '#ff967b', '#ffcd64', '#c5eb77'];
+let selected = 1;
 const demo = [7, 4, 8, 5, 2, 6, 1, 3];
 const sizes = [4,5,6,7,8];
 const speeds = [1, 2, 4, 0.5];
@@ -31,60 +31,87 @@ let speed = 0, session, input, current, steps, step, base = false;
 let playing = null, running = null;
 let onChart;
 
+// Keep the controls in the DOM so playback never moves keyboard focus.
+function setPorts(ports, values) {
+  if (ports.childElementCount !== values.length) {
+    ports.replaceChildren(...values.map(() => document.createElement('button')));
+  }
+  values.forEach((value, i) => {
+    const button = ports.children[i];
+    button.textContent = value;
+    button.setAttribute('aria-label', '追踪数字 ' + value);
+    button.setAttribute('aria-pressed', value === selected);
+  });
+}
+
+for (const ports of [$('inputs'), $('outputs')]) {
+  ports.onclick = event => {
+    if (event.target.tagName !== 'BUTTON') return;
+    selected = Number(event.target.textContent);
+    plotNetwork();
+  };
+}
+
 function plotNetwork() {
   const { n } = session;
   const svg = $('diagram');
   const { width: w, height: h } = svg.getBoundingClientRect();
   const compact = w < 480;
-  const r = compact ? 10.5 : 13.5;
-  const pad = r + 3;
-  const margin = compact ? 25 : 45;
+  const r = compact ? 12 : 14;
+  const margin = compact ? 27 : 46;
   const delta = (w - 2 * margin) / steps.length;
-  const gap = Math.min((h - 2 * (r + 10)) / (n - 1), 54);
+  const gap = Math.min((h - 2 * (r + 8)) / (n - 1), 54);
   const y = i => (h - gap * (n - 1)) / 2 + i * gap;
   const x = t => margin + t * delta;
-  const stroke = compact ? 2.25 : 3.4;
   const cursor = x(step);
-  const position = input.slice();
-  const paths = new Map(input.map((v,i) => [v, `M${pad} ${y(i)}`]));
+  const partial = step > 0 && step < steps.length;
+  const values = steps[step - 1]?.output ?? input;
+  svg.parentElement.style.setProperty('--spacing', gap + 'px');
+  svg.parentElement.style.setProperty('--diameter', 2*r + 'px');
+  setPorts($('inputs'), input);
+  setPorts($('outputs'), steps.at(-1).output);
+
+  const paths = new Map(input.map((v,i) => [v, `M${r} ${y(i)}`]));
   let markers = '', active = '';
   steps.forEach(({ i, j, left, right, swapped }, t) => {
     const mid = x(t + 0.5);
     const ya = y(i), yb = y(j);
     if (swapped) {
-      // Overlapping curves provide a continuous track for each individual value.
-      [[left,ya,yb], [right,yb,ya]].forEach(([v,from,to]) => {
-        paths.set(v, paths.get(v) + `H${x(t)}C${mid + delta*.17} ${from} ${mid - delta*.17} ${to} ${x(t+1)} ${to}`);
-      });
-      [position[i], position[j]] = [position[j], position[i]];
+      for (const [value, from, to] of [[left,ya,yb], [right,yb,ya]]) {
+        paths.set(value, paths.get(value) + `H${x(t)}C${mid} ${from} ${mid} ${to} ${x(t+1)} ${to}`);
+      }
+    } else {
+      markers += `<path d="M${mid} ${ya}V${yb}" stroke="#7280a4" stroke-dasharray="2 4"/>
+        <circle cx="${mid}" cy="${ya}" r="2.7" stroke="${left === selected ? 'var(--trace)' : 'var(--wire)'}"/>
+        <circle cx="${mid}" cy="${yb}" r="2.7" stroke="${right === selected ? 'var(--trace)' : 'var(--wire)'}"/>`;
     }
-    const cx = swapped ? x(t) : mid;
-    if (!swapped) markers += `<path d="M${mid} ${ya}V${yb}" stroke="#afbce6" opacity=".55" stroke-dasharray="3 3"/>`;
-    for (const [value,cy] of [[left,ya],[right,yb]]) {
-      markers += `<circle cx="${cx}" cy="${cy}" r="${compact?2.3:3.6}" fill="#141a30" stroke="${colors[value-1]}" stroke-width="${compact?1.25:2}"/>`;
-    }
-    if (t === step - 1 && step < steps.length) {
-      active = `<rect x="${x(t)}" y="${ya-r}" width="${delta}" height="${yb-ya+r*2}" rx="6" fill="#ffffff22"/>`;
+    if (partial && t === step - 1) {
+      active = `<rect x="${x(t)}" y="${ya-r}" width="${delta}" height="${yb-ya+r*2}" rx="6" fill="#ffffff1f"/>`;
     }
   });
-  function tag(value, cx, cy, size = r) {
-    return `<g transform="translate(${cx} ${cy})"><rect x="${-size}" y="${-size}" width="${2*size}" height="${2*size}" rx="${size*.52}" fill="${colors[value-1]}"/><text y=".355em" text-anchor="middle" font-family="Arial,sans-serif" font-size="${size+1}" font-weight="700" fill="#141a30">${value}</text></g>`;
+
+  // Draw the selected path last to keep it visible at every crossing.
+  function line(value) {
+    const d = paths.get(value) + 'H' + (w-r);
+    const focus = value === selected;
+    const weight = (compact ? 1.6 : 2.2) + (focus ? 1.4 : 0);
+    return `<path d="${d}" stroke="var(--panel)" stroke-width="${weight+3}"/>
+      <path d="${d}" stroke="${focus ? 'var(--trace)' : 'var(--wire)'}" stroke-width="${weight}"/>`;
   }
-  const lines = input.map(v => {
-    const d = paths.get(v) + 'H' + (w-pad);
-    return `<path d="${d}" stroke="#141a30" stroke-width="${stroke+3}"/><path d="${d}" stroke="${colors[v-1]}" stroke-width="${stroke}"/>`;
-  }).join('');
-  const progress = step === steps.length ? w : cursor;
-  const readout = step > 0 && step < steps.length
-    ? steps[step-1].output.map((v,i) => tag(v, cursor, y(i), r*.84)).join('') : '';
+  const lines = input.filter(v => v !== selected).map(line).join('');
+  const readout = partial ? values.map((v,i) => `
+    <g transform="translate(${cursor} ${y(i)})">
+      <circle r="${r*.85}" fill="${v === selected ? 'var(--trace)' : '#36446a'}"/>
+      <text y=".355em" text-anchor="middle" font-size="12" font-weight="700"
+        fill="${v === selected ? 'var(--panel)' : 'white'}">${v}</text>
+    </g>`).join('') : '';
   svg.innerHTML = `<defs>
-    <clipPath id="past"><rect width="${progress}" height="${h}"/></clipPath>
-    <g id="ribbons" fill="none" stroke-linecap="round">${lines}${markers}</g>
-    </defs><use href="#ribbons" opacity=".23"/><use href="#ribbons" clip-path="url(#past)"/>${active}
-    ${input.map((v,i) => tag(v,pad,y(i))).join('')}
-    <g opacity="${step === steps.length ? 1 : .36}">${position.map((v,i) => tag(v,w-pad,y(i))).join('')}</g>
-    ${readout}`;
-  svg.setAttribute('aria-label', `输入 ${input.join(' ')}，执行 ${step} 次比较后，得到 ${(steps[step-1]?.output ?? input).join(' ')}`);
+    <clipPath id="past"><rect width="${step === steps.length ? w : cursor}" height="${h}"/></clipPath>
+    <g id="ribbons" fill="none" stroke-linecap="round">
+      ${lines}${line(selected)}<g fill="var(--panel)" stroke-width="1.5">${markers}</g>
+    </g>
+    </defs><use href="#ribbons" opacity=".28"/><use href="#ribbons" clip-path="url(#past)"/>${active}${readout}`;
+  svg.setAttribute('aria-label', `追踪数字 ${selected}，输入 ${input.join(' ')}，执行 ${step} 次比较后，得到 ${values.join(' ')}`);
 }
 
 function seek(index, overview = false) {
@@ -219,6 +246,7 @@ function stopSearch() {
 function reset(n, seed, complete = false) {
   stopSearch();
   base = false;
+  if (selected > n) selected = 1;
   if (input?.length !== n) input = demo.filter(x=>x <= n);
   session = EvoSort.search(n,seed);
   if (complete) session.run();
